@@ -1,6 +1,6 @@
 # Tips for handling really large (Ms of files) restorations:
 
-- At least until the resolution of [this issue](https://github.com/broadinstitute/imaging-backup-scripts/issues/19) but possibly beyond, our recommendation is to break the restoration into batches by subdividing prefixes until each prefix has hopefully less than 1M files; [StorageLens](https://s3.console.aws.amazon.com/s3/lens/dashboard/default-account-dashboard)'s Prefix tab can help with this (paid AWS add on, but we find it worth the cost). 
+- At least until the resolution of [this issue](https://github.com/broadinstitute/imaging-backup-scripts/issues/19) but possibly beyond, our recommendation is to break the restoration into batches by subdividing prefixes until each prefix has hopefully less than 1M files; [StorageLens](https://s3.console.aws.amazon.com/s3/lens/dashboard/default-account-dashboard)'s Prefix tab can help with this (paid AWS add on, but we find it worth the cost).  100K per batch may make your life even easier in the long run, since it presumably involves more splitting up front but batches will finish in a shorter amount of time (3 hrs rather than 30), meaning you're less likely to have a machine die or just be waiting to figure out if things are working or not.
 
   - You may need to figure out a couple different recursion levels for this to work - ie each image directory individually, each analysis directory individually, then all the rest of the workspace at the subfolder (ie pipelines, load_data_csvs) level. Each project will be a little different. Set all of this up in your `dirlist.txt` file (see below) before getting started.
 
@@ -79,30 +79,30 @@ total_calls = master_df.shape[0]
 att1 = master_df.query('Attempt == 1')
 att2 = master_df.query('Attempt == 2')
 
-unique_keys = att1['key'].unique().shape[0]
+unique_keys_in_1 = att1['key'].unique().shape[0]
+unique_keys_in_2 = att2['key'].unique().shape[0]
 
 calls_in_att1s = att1.shape[0]
 calls_in_att2s = att2.shape[0]
 
-att_1_grouped = att1.groupby('status').count()
+errors_in_att1s = att1.query('STATUS == "ERROR"')['key'].unique().shape[0]
+att1s_already_in_proc = att1.query('STATUS == "IN_PROGRESS"')['key'].unique().shape[0]
+att1s_already_restored = att1.query('STATUS == "RESTORED"')['key'].unique().shape[0]
+att1s_requested = att1.query('STATUS == "REQUESTED"')['key'].unique().shape[0]
 
-errors_in_att1s = att_1_grouped['key']['ERROR']
-att1s_already_in_proc = att_1_grouped['key']['IN_PROGRESS']
-att1s_already_restored = att_1_grouped['key']['RESTORED']
-att1s_requested = att_1_grouped['key']['REQUESTED']
+errors_in_att2s = att2.query('STATUS == "ERROR"')['key'].unique().shape[0]
 
-errors_in_att2s = att2.groupby('status').count()['message']['ERROR']
+errors_round_1 = "{:.03%}".format(float(errors_in_att1s)/float(unique_keys_in_1))
+requests_round_1 = "{:.03%}".format(float(att1s_requested)/float(unique_keys_in_1))
+inproc_round_1 = "{:.03%}".format(float(att1s_already_in_proc)/float(unique_keys_in_1))
+restored_round_1 = "{:.03%}".format(float(att1s_already_restored)/float(unique_keys_in_1))
+errors_round_2 = "{:.03%}".format(float(errors_in_att2s)/float(unique_keys_in_2))
 
-errors_round_1 = "{:.03%}".format(float(errors_in_att1s)/float(calls_in_att1s))
-requests_round_1 = "{:.03%}".format(float(att1s_requested)/float(calls_in_att1s))
-inproc_round_1 = "{:.03%}".format(float(att1s_already_in_proc)/float(calls_in_att1s))
-restored_round_1 = "{:.03%}".format(float(att1s_already_restored)/float(calls_in_att1s))
-errors_round_2 = "{:.03%}".format(float(errors_in_att2s)/float(calls_in_att2s))
-
-print(f"In round 1, there were {calls_in_att1s} calls, {unique_keys} which were unique. This number does not reflect runs that started but were killed or errored out before writing a final output CSV; those calls may lead to a higher number of objects seeming to already be restored or in process.")
+print(f"In round 1, there were {calls_in_att1s} calls, representing {unique_keys_in_1} unique keys. This call number does not reflect runs that started but were killed or errored out before writing a final output CSV.") 
+print("Unrecorded calls may lead to a higher number of objects seeming to already be restored or in process, and recorded duplicates will lead the results below to add to more than 100%.")
 print(f"{att1s_already_restored} ({restored_round_1}) were already restored and {att1s_already_in_proc} ({inproc_round_1}) may have been duplicates (of counted or uncounted runs) as they were listed as already in process")
-print(f"{att1s_requested} ({requests_round_1}) were sucessfully requested to be restored and {errors_in_att1s} ({errors_round_1}) returning an error ") 
-print(f"In round 2, there were {calls_in_att2s} calls with {errors_in_att2s} returning an error ({errors_round_2}). These will now be saved for round 3 attempts.")
+print(f"{att1s_requested} ({requests_round_1}) were successfully requested to be restored and {errors_in_att1s} ({errors_round_1}) returning an error ") 
+print(f"In round 2, there were {calls_in_att2s} calls, representing {unique_keys_in_2} unique keys. {errors_in_att2s} keys returned an error ({errors_round_2}). These will now be saved for round 3 attempts.")
 
 set_up_att_3 = att2.query('status == "ERROR"')
 set_up_att_3.to_csv('retryerrors.csv',index=False)
