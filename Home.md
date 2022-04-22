@@ -16,7 +16,8 @@
 
     `parallel -j4 --bar python3 restore_intelligent.py bucket {1}_output.csv --is_logfile --retry_once --logfile {1}_retry_output.csv :::: dirlist.txt`
 
-  -If you're doing a LOT of batches, it can be nice to have a status update script - an example for one (assuming you follow the file structure above) is below. Save it to your machine and then run with `python3` or `python` `status_update.py`
+***
+If you're doing a LOT of batches, it can be nice to have a status update script - an example for one (assuming you follow the file structure above) is below. Save it to your machine and then run with `python3` or `python` `status_update.py`
 
 ```
 import subprocess
@@ -50,4 +51,56 @@ for eachcsv in csvlist:
             print(f"Could not parse {eachcsv}")
 
 print(f"{count} batches with {linecount} files finished a first pass, {retrycount} batches with {retrylinecount} re-attempted files finished a second pass")
+```
+
+***
+
+The following script can be run to analyze the results of a round 1 and 2, and set up for a final round 3:
+```
+import glob
+import pandas
+
+all_csvs =  glob.glob('**/**.csv',recursive=True)
+csv_dict = {}
+for eachcsv in all_csvs:
+    if eachcsv != 'retryerrors.csv':
+        df=pandas.read_csv(eachcsv,low_memory=False)
+        if 'retry' in eachcsv:
+            df['Attempt']=2
+        else:
+            df['Attempt']=1
+        csv_dict[eachcsv]=df
+
+master_df = pandas.concat(csv_dict)
+
+total_calls = master_df.shape[0]
+
+att1 = master_df.query('Attempt == 1')
+att2 = master_df.query('Attempt == 2')
+
+calls_in_att1s = att1.shape[0]
+calls_in_att2s = att2.shape[0]
+
+att_1_grouped = att1.groupby('status').count()
+
+errors_in_att1s = att_1_grouped['key']['ERROR']
+att1s_already_in_proc = att_1_grouped['key']['IN_PROGRESS']
+att1s_already_restored = att_1_grouped['key']['RESTORED']
+att1s_requested = att_1_grouped['key']['REQUESTED']
+
+errors_in_att2s = att2.groupby('status').count()['message']['ERROR']
+
+errors_round_1 = "{:.03%}".format(float(errors_in_att1s)/float(calls_in_att1s))
+requests_round_1 = "{:.03%}".format(float(att1s_requested)/float(calls_in_att1s))
+inproc_round_1 = "{:.03%}".format(float(att1s_already_in_proc)/float(calls_in_att1s))
+restored_round_1 = "{:.03%}".format(float(att1s_already_restored)/float(calls_in_att1s))
+errors_round_2 = "{:.03%}".format(float(errors_in_att2s)/float(calls_in_att2s))
+
+print(f"In round 1, there were {calls_in_att1s} calls. This number does not reflect runs that started but were killed or errored out before writing a final output CSV")
+print(f"{att1s_already_restored} ({restored_round_1}) were already restored and {att1s_already_in_proc} ({inproc_round_1}) may have been duplicates (of counted or uncounted runs) as they were listed as already in process")
+print(f"{att1s_requested} ({requests_round_1}) were sucessfully requested to be restored and {errors_in_att1s} ({errors_round_1}) returning an error ") 
+print(f"In round 2, there were {calls_in_att2s} calls with {errors_in_att2s} returning an error ({errors_round_2}). These will now be saved for round 3 attempts.")
+
+set_up_att_3 = att2.query('status == "ERROR"')
+set_up_att_3.to_csv('retryerrors.csv',index=False)
 ```
