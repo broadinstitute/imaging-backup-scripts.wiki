@@ -61,6 +61,7 @@ import glob
 import pandas
 
 all_csvs =  glob.glob('**/**.csv',recursive=True)
+all_csvs.sort()
 csv_dict = {}
 for eachcsv in all_csvs:
     if eachcsv != 'retryerrors.csv':
@@ -71,12 +72,14 @@ for eachcsv in all_csvs:
             df['Attempt']=1
         csv_dict[eachcsv]=df
 
-master_df = pandas.concat(csv_dict)
+master_df = pandas.concat(csv_dict,ignore_index=True)
 
 total_calls = master_df.shape[0]
 
 att1 = master_df.query('Attempt == 1')
 att2 = master_df.query('Attempt == 2')
+
+unique_keys = att1['key'].unique().shape[0]
 
 calls_in_att1s = att1.shape[0]
 calls_in_att2s = att2.shape[0]
@@ -96,7 +99,7 @@ inproc_round_1 = "{:.03%}".format(float(att1s_already_in_proc)/float(calls_in_at
 restored_round_1 = "{:.03%}".format(float(att1s_already_restored)/float(calls_in_att1s))
 errors_round_2 = "{:.03%}".format(float(errors_in_att2s)/float(calls_in_att2s))
 
-print(f"In round 1, there were {calls_in_att1s} calls. This number does not reflect runs that started but were killed or errored out before writing a final output CSV")
+print(f"In round 1, there were {calls_in_att1s} calls, {unique_keys} which were unique. This number does not reflect runs that started but were killed or errored out before writing a final output CSV; those calls may lead to a higher number of objects seeming to already be restored or in process.")
 print(f"{att1s_already_restored} ({restored_round_1}) were already restored and {att1s_already_in_proc} ({inproc_round_1}) may have been duplicates (of counted or uncounted runs) as they were listed as already in process")
 print(f"{att1s_requested} ({requests_round_1}) were sucessfully requested to be restored and {errors_in_att1s} ({errors_round_1}) returning an error ") 
 print(f"In round 2, there were {calls_in_att2s} calls with {errors_in_att2s} returning an error ({errors_round_2}). These will now be saved for round 3 attempts.")
