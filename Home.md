@@ -85,12 +85,12 @@ unique_keys_in_2 = att2['key'].unique().shape[0]
 calls_in_att1s = att1.shape[0]
 calls_in_att2s = att2.shape[0]
 
-errors_in_att1s = att1.query('STATUS == "ERROR"')['key'].unique().shape[0]
-att1s_already_in_proc = att1.query('STATUS == "IN_PROGRESS"')['key'].unique().shape[0]
-att1s_already_restored = att1.query('STATUS == "RESTORED"')['key'].unique().shape[0]
-att1s_requested = att1.query('STATUS == "REQUESTED"')['key'].unique().shape[0]
+errors_in_att1s = att1.query('status == "ERROR"')['key'].unique().shape[0]
+att1s_already_in_proc = att1.query('status == "IN_PROGRESS"')['key'].unique().shape[0]
+att1s_already_restored = att1.query('status == "RESTORED"')['key'].unique().shape[0]
+att1s_requested = att1.query('status == "REQUESTED"')['key'].unique().shape[0]
 
-errors_in_att2s = att2.query('STATUS == "ERROR"')['key'].unique().shape[0]
+errors_in_att2s = att2.query('status == "ERROR"')['key'].unique().shape[0]
 
 errors_round_1 = "{:.03%}".format(float(errors_in_att1s)/float(unique_keys_in_1))
 requests_round_1 = "{:.03%}".format(float(att1s_requested)/float(unique_keys_in_1))
